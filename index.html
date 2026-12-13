@@ -1031,7 +1031,8 @@
       if (!spotsOn) { document.body.appendChild(spotLayer); spotsOn = true; }
       const W = window.innerWidth, H = window.innerHeight;
       for (const s of spots) {
-        s.x = (s.x + vel * dt * s.k * 0.075) % 1.08;
+        // Die Seite ist die Wand hinter der Kugel: sie sieht die Rückseite, die sich gegenläufig dreht
+        s.x = ((s.x - vel * dt * s.k * 0.075) % 1.08 + 1.08) % 1.08;
         s.tw += dt * 6;
         const o = strength * (0.55 + 0.45 * Math.sin(s.tw));
         s.el.style.transform = 'translate(' + ((s.x - 0.04) * W).toFixed(0) + 'px,' + (s.y * H).toFixed(0) + 'px)';
