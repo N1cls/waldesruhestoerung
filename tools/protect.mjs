@@ -5,11 +5,14 @@
  *   WRS_PASSWORD=... node tools/protect.mjs decrypt   # index.html -> private/protected.html + private/config.json
  *   WRS_PASSWORD=... node tools/protect.mjs encrypt   # private/*  -> index.html (Payload)
  *
+ * Musik (optional): private/music.mp3 wird beim encrypt mit demselben Schlüssel nach
+ * assets/music.enc verschlüsselt (beim decrypt wieder zurück). Ohne die Datei gibt es keinen Player.
+ *
  * private/ ist in .gitignore: der Klartext landet nie im (öffentlichen) Repo.
  * Verfahren: PBKDF2-SHA256 (Passwort -> Schlüssel) + AES-256-GCM, wie im Browser (Web Crypto).
  * Passwort wird wie auf der Seite behandelt: Leerzeichen am Rand weg, Kleinbuchstaben.
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { webcrypto as crypto } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +21,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const INDEX = join(root, 'index.html');
 const PRIV = join(root, 'private');
 const ITER = 300000;
+const MUSIC_PLAIN = join(PRIV, 'music.mp3');
+const MUSIC_ENC = join(root, 'assets', 'music.enc');
+const MUSIC_SRC = 'assets/music.enc';
 const RE = /(<script id="payload" type="application\/json">)([\s\S]*?)(<\/script>)/;
 
 const mode = process.argv[2];
@@ -44,22 +50,43 @@ if (mode === 'encrypt') {
   const config = JSON.parse(readFileSync(join(PRIV, 'config.json'), 'utf8'));
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const plain = new TextEncoder().encode(JSON.stringify({ html, config }));
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key(salt, ITER), plain);
+  const k = await key(salt, ITER);
+  const media = {};
+  if (existsSync(MUSIC_PLAIN)) {
+    // Datei = 12 Byte IV + verschlüsselte MP3
+    const mIv = crypto.getRandomValues(new Uint8Array(12));
+    const mData = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: mIv }, k, readFileSync(MUSIC_PLAIN));
+    writeFileSync(MUSIC_ENC, Buffer.concat([Buffer.from(mIv), Buffer.from(mData)]));
+    media.music = { src: MUSIC_SRC, type: 'audio/mpeg' };
+    console.log(`assets/music.enc aktualisiert (${(mData.byteLength / 1048576).toFixed(1)} MB).`);
+  } else if (existsSync(MUSIC_ENC)) {
+    // Ohne private/music.mp3 würde die alte Datei nicht mehr zum neuen Schlüssel passen
+    console.error('assets/music.enc gibt es, private/music.mp3 aber nicht. Erst "decrypt" ausführen (oder assets/music.enc löschen).');
+    process.exit(1);
+  }
+  const plain = new TextEncoder().encode(JSON.stringify({ html, config, media }));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, plain);
   const payload = JSON.stringify({ v: 1, iter: ITER, salt: b64(salt), iv: b64(iv), data: b64(data) });
   writeFileSync(INDEX, index.replace(RE, (_, a, __, c) => a + payload + c));
   console.log(`index.html aktualisiert (${(data.byteLength / 1024).toFixed(1)} KB verschlüsselt).`);
 } else {
   const p = JSON.parse(index.match(RE)[2]);
   let plain;
+  const k = await key(unb64(p.salt), p.iter);
   try {
-    plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(p.iv) }, await key(unb64(p.salt), p.iter), unb64(p.data));
+    plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(p.iv) }, k, unb64(p.data));
   } catch {
     console.error('Falsches Passwort.'); process.exit(1);
   }
-  const { html, config } = JSON.parse(new TextDecoder().decode(plain));
+  const { html, config, media } = JSON.parse(new TextDecoder().decode(plain));
   mkdirSync(PRIV, { recursive: true });
   writeFileSync(join(PRIV, 'protected.html'), html);
   writeFileSync(join(PRIV, 'config.json'), JSON.stringify(config, null, 2) + '\n');
   console.log('Entschlüsselt nach private/protected.html und private/config.json');
+  if (media && media.music && existsSync(MUSIC_ENC)) {
+    const buf = readFileSync(MUSIC_ENC);
+    const mp3 = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.subarray(0, 12) }, k, buf.subarray(12));
+    writeFileSync(MUSIC_PLAIN, Buffer.from(mp3));
+    console.log('Musik entschlüsselt nach private/music.mp3');
+  }
 }
