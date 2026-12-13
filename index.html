@@ -748,10 +748,6 @@
     .chip span { padding: 11px 14px; font-size: 14px; }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation: none !important; transition: none !important; }
-  }
-
   /* ---------- Ergänzungen ---------- */
   .mt { margin-top: 10px; }
   input.invalid { border-color: var(--pink) !important; }
@@ -956,7 +952,6 @@
     const clip = svg && svg.querySelector('g[clip-path]');
     if (!clip || svg.classList.contains('js-disco')) return;
     svg.classList.add('js-disco');
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const small = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
     const NS = 'http://www.w3.org/2000/svg';
     const CX = 70, CY = 150, R = 50, ROWS = 13, HALF = Math.PI / 2, TAU = Math.PI * 2;
@@ -1074,7 +1069,6 @@
 
     let taps = [];
     svg.addEventListener('click', () => {
-      if (reduce) { phase += 0.5; render(phase); return; }
       svg.classList.remove('hit');
       void svg.getBoundingClientRect(); // Schwung-Animation neu starten
       svg.classList.add('hit');
