@@ -48,17 +48,37 @@ if (!RE.test(index)) { console.error('Payload-Block in index.html nicht gefunden
 if (mode === 'encrypt') {
   const html = readFileSync(join(PRIV, 'protected.html'), 'utf8');
   const config = JSON.parse(readFileSync(join(PRIV, 'config.json'), 'utf8'));
-  const salt = crypto.getRandomValues(new Uint8Array(16));
+  // Gleiches Passwort wie bisher? Dann Salt behalten, damit die (große) Musikdatei nicht
+  // bei jeder Textänderung neu verschlüsselt und committet werden muss.
+  let salt = crypto.getRandomValues(new Uint8Array(16));
+  let k = null;
+  try {
+    const old = JSON.parse(index.match(RE)[2]);
+    const oldKey = await key(unb64(old.salt), old.iter);
+    await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(old.iv) }, oldKey, unb64(old.data));
+    if (old.iter === ITER) { salt = unb64(old.salt); k = oldKey; }
+  } catch { /* neues Passwort: neuer Salt */ }
+  if (!k) k = await key(salt, ITER);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const k = await key(salt, ITER);
   const media = {};
   if (existsSync(MUSIC_PLAIN)) {
-    // Datei = 12 Byte IV + verschlüsselte MP3
-    const mIv = crypto.getRandomValues(new Uint8Array(12));
-    const mData = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: mIv }, k, readFileSync(MUSIC_PLAIN));
-    writeFileSync(MUSIC_ENC, Buffer.concat([Buffer.from(mIv), Buffer.from(mData)]));
+    const mp3 = readFileSync(MUSIC_PLAIN);
+    let same = false;
+    if (existsSync(MUSIC_ENC)) {
+      try {
+        const buf = readFileSync(MUSIC_ENC);
+        const cur = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.subarray(0, 12) }, k, buf.subarray(12));
+        same = Buffer.from(cur).equals(mp3);
+      } catch { /* anderer Schlüssel oder andere Datei */ }
+    }
+    if (!same) {
+      // Datei = 12 Byte IV + verschlüsselte MP3
+      const mIv = crypto.getRandomValues(new Uint8Array(12));
+      const mData = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: mIv }, k, mp3);
+      writeFileSync(MUSIC_ENC, Buffer.concat([Buffer.from(mIv), Buffer.from(mData)]));
+      console.log(`assets/music.enc aktualisiert (${(mData.byteLength / 1048576).toFixed(1)} MB).`);
+    }
     media.music = { src: MUSIC_SRC, type: 'audio/mpeg' };
-    console.log(`assets/music.enc aktualisiert (${(mData.byteLength / 1048576).toFixed(1)} MB).`);
   } else if (existsSync(MUSIC_ENC)) {
     // Ohne private/music.mp3 würde die alte Datei nicht mehr zum neuen Schlüssel passen
     console.error('assets/music.enc gibt es, private/music.mp3 aber nicht. Erst "decrypt" ausführen (oder assets/music.enc löschen).');
