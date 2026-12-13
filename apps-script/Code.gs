@@ -1,5 +1,6 @@
 /**
- * Anmeldung "Haus Waldesruhestörung" -> Google Sheet
+ * Anmeldung "Haus Waldesruhestörung" -> Google Sheet "AnmeldungWaldesruhestörung"
+ * https://docs.google.com/spreadsheets/d/1ZjBI5DcRXn6L8QGOT3K_Rd7n25dbTojwyNTVgVPEiF8
  *
  * Einrichtung:
  * 1. Die Anmeldeliste (Google Sheet) im Projektordner öffnen.
@@ -12,8 +13,8 @@
  * Optional: Wenn das Skript NICHT an das Sheet gebunden ist, SHEET_ID setzen
  * (die lange ID aus der Sheet-URL zwischen /d/ und /edit).
  */
-const SHEET_ID = '';            // leer lassen, wenn das Skript im Sheet selbst steckt
-const SHEET_NAME = 'Anmeldungen';
+const SHEET_ID = '1ZjBI5DcRXn6L8QGOT3K_Rd7n25dbTojwyNTVgVPEiF8';
+const SHEET_NAME = 'Tabellenblatt1'; // Blatt der Anmeldeliste "AnmeldungWaldesruhestörung"
 
 const COLUMNS = [
   ['timestamp',     'Zeitstempel'],
@@ -25,7 +26,7 @@ const COLUMNS = [
   ['ride_from',     'Mitfahrt von'],
   ['ride_day',      'Mitfahrt Tag'],
   ['accommodation', 'Übernachtung'],
-  ['comments',      'Kommentar'],
+  ['comments',      'Anmerkungen'],
   ['support',       'Unterstützung'],
   ['support_other', 'Unterstützung – Sonstiges'],
 ];
