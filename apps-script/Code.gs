@@ -6,7 +6,8 @@
  * - trägt jede Anmeldung als neue Zeile ein (Spalten werden über die Kopfzeile
  *   zugeordnet, die Reihenfolge der Spalten im Sheet ist also egal; fehlende
  *   Spalten wie "E-Mail" oder "ID" werden automatisch hinten angehängt)
- * - verhindert doppelte Einträge, wenn jemand nach einem Fehler nochmal klickt
+ * - legt pro E-Mail-Adresse nur einen Eintrag an (ist sie schon da, meldet die Website
+ *   "Du bist bereits angemeldet") und verhindert Doppel-Einträge bei erneutem Klick
  * - schickt eine Bestätigungsmail an die angegebene Adresse
  * - antwortet der Website mit {ok:true}, damit sie sicher "angemeldet" anzeigen kann
  *
@@ -99,6 +100,13 @@ function doPost(e) {
       const hit = sheet.getRange(2, cols.map['ID'], sheet.getLastRow() - 1, 1)
         .createTextFinder(id).matchEntireCell(true).findNext();
       if (hit) return json_({ ok: true, duplicate: true, mail: true });
+    }
+
+    // Ist diese E-Mail schon angemeldet? Dann keinen neuen Eintrag anlegen.
+    if (cols.map['E-Mail'] && sheet.getLastRow() > 1) {
+      const known = sheet.getRange(2, cols.map['E-Mail'], sheet.getLastRow() - 1, 1)
+        .createTextFinder(email).matchCase(false).matchEntireCell(true).findNext();
+      if (known) return json_({ ok: true, already: true });
     }
 
     const values = new Array(cols.width).fill('');
