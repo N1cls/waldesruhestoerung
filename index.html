@@ -492,21 +492,31 @@
     color: transparent;
   }
   .gate p { color: var(--muted); margin: 0 0 22px; font-size: 15px; }
-  .gate .row { display: flex; gap: 10px; max-width: 380px; margin: 0 auto; }
+  .gate .row { display: flex; flex-direction: column; gap: 10px; max-width: 380px; margin: 0 auto; }
   .gate input { text-align: center; letter-spacing: 0.1em; }
-  .gate button {
-    flex-shrink: 0;
+  .gate button,
+  .gate button[type="submit"] {
+    width: 100%;
     background: linear-gradient(95deg, var(--orange), var(--pink));
     color: #fff;
     border: 0;
     border-radius: 16px;
-    padding: 0 22px;
+    padding: 15px 22px;
     font-family: 'Unbounded', sans-serif;
     font-weight: 700;
     font-size: 15px;
     cursor: pointer;
+    animation: none;
+    box-shadow: 0 10px 30px rgba(255,45,149,0.35);
   }
   .gate .error-text { display: none; }
+  .gate input.invalid { border-color: var(--pink); box-shadow: 0 0 0 4px rgba(255,45,149,0.22); }
+  .shake { animation: shake 0.4s ease-in-out; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-8px); }
+    40%, 80% { transform: translateX(8px); }
+  }
 
   /* ---------- Dankeseite ---------- */
   .success { text-align: center; padding: 46px 24px 40px; }
@@ -589,8 +599,6 @@
     .disco { width: 84px; right: -4px; }
     .panel { padding: 8px 16px 22px; }
     .chip span { padding: 11px 14px; font-size: 14px; }
-    .gate .row { flex-direction: column; }
-    .gate button { padding: 15px 22px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -673,7 +681,7 @@
       <input type="password" id="gateInput" placeholder="Passwort" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
       <button type="submit" id="gateBtn">Let's Go</button>
     </form>
-    <p class="error-text" id="gateError">Das war leider falsch. Versuch's nochmal.</p>
+    <p class="error-text" id="gateError" role="alert" aria-live="assertive"></p>
   </section>
 
   <!-- Der Inhalt hinter dem Passwort ist verschlüsselt (AES-256-GCM).
@@ -754,11 +762,25 @@
     startApp(content.config || {});
   }
 
+  function gateFail(msg) {
+    gateError.textContent = msg;
+    gateError.style.display = 'block';
+    gateInput.classList.add('invalid');
+    gateForm.classList.remove('shake');
+    void gateForm.offsetWidth; // Animation neu starten
+    gateForm.classList.add('shake');
+    gateInput.focus();
+  }
+  gateInput.addEventListener('input', () => {
+    gateInput.classList.remove('invalid');
+    gateError.style.display = 'none';
+  });
+
   gateForm.addEventListener('submit', async function (e) {
     e.preventDefault();
     gateError.style.display = 'none';
     const pw = gateInput.value.trim().toLowerCase();
-    if (!pw) return;
+    if (!pw) return gateFail('Bitte gib das Passwort aus deiner Einladung ein.');
     gateBtn.disabled = true;
     gateBtn.textContent = '…';
     try {
@@ -767,9 +789,8 @@
       await storeKey(key);
       unlock(content);
     } catch (err) {
-      gateError.style.display = 'block';
       gateInput.value = '';
-      gateInput.focus();
+      gateFail('Das Passwort stimmt leider nicht. Versuch\'s nochmal.');
     } finally {
       gateBtn.disabled = false;
       gateBtn.textContent = "Let's Go";
