@@ -1,0 +1,38 @@
+# Haus Waldesruhestörung – Einladung & Anmeldung
+
+Statische Seite (`index.html`) mit Passwortschutz und Anmeldeformular. Die Anmeldungen landen über ein
+Google Apps Script (`apps-script/Code.gs`) im Sheet „AnmeldungWaldesruhestörung“; jede Anmeldung bekommt
+eine Bestätigungsmail.
+
+## Aufbau
+
+- `index.html` – öffentliche Hülle: Design, Hintergrund, Passwortabfrage und der **verschlüsselte** Inhalt
+  (Infos, Formular, Danke-Seite, Script-URL) im Block `<script id="payload">`.
+- `assets/` – Bilder (WebP, für Handy und Desktop in passender Größe).
+- `apps-script/Code.gs` – Code für Erweiterungen → Apps Script im Sheet.
+- `tools/protect.mjs` – ver-/entschlüsselt den Inhalt.
+
+## Passwortschutz
+
+Das Passwort steht nirgends im Quelltext. Der geschützte Inhalt ist mit AES-256-GCM verschlüsselt, der
+Schlüssel wird im Browser per PBKDF2 aus dem Passwort abgeleitet. Ohne Passwort ist der Inhalt nicht lesbar.
+Groß-/Kleinschreibung und Leerzeichen am Rand spielen beim Passwort keine Rolle.
+Nach dem ersten Entsperren merkt sich das Gerät den Schlüssel (localStorage).
+
+Hinweis: Bilder in `assets/` sind nicht verschlüsselt.
+
+## Inhalte bearbeiten (Node.js ≥ 18)
+
+```bash
+WRS_PASSWORD='<passwort>' node tools/protect.mjs decrypt   # -> private/protected.html + private/config.json
+# private/protected.html bearbeiten (Texte, Formular), private/config.json enthält die Script-URL
+WRS_PASSWORD='<passwort>' node tools/protect.mjs encrypt   # -> schreibt den neuen Payload in index.html
+```
+
+`private/` steht in `.gitignore` und darf nicht committet werden.
+Passwort ändern: mit dem alten Passwort `decrypt`, dann mit dem neuen `encrypt`.
+
+## Apps Script aktualisieren
+
+Siehe Kommentar oben in `apps-script/Code.gs`. Wichtig: beim Bereitstellen die bestehende Bereitstellung
+mit „Neue Version“ bearbeiten, dann bleibt die URL gleich.
