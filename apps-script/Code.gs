@@ -103,11 +103,7 @@ function doPost(e) {
     }
 
     // Ist diese E-Mail schon angemeldet? Dann keinen neuen Eintrag anlegen.
-    if (cols.map['E-Mail'] && sheet.getLastRow() > 1) {
-      const known = sheet.getRange(2, cols.map['E-Mail'], sheet.getLastRow() - 1, 1)
-        .createTextFinder(email).matchCase(false).matchEntireCell(true).findNext();
-      if (known) return json_({ ok: true, already: true });
-    }
+    if (emailExists_(email)) return json_({ ok: true, already: true });
 
     const values = new Array(cols.width).fill('');
     COLUMNS.forEach(([key, title]) => {
@@ -178,9 +174,25 @@ function sendConfirmation_(p) {
   });
 }
 
-/** Wird von der Website beim Öffnen des Formulars aufgerufen, um das Skript "aufzuwecken". */
-function doGet() {
-  return json_({ ok: true });
+/**
+ * GET-Aufrufe der Website:
+ *  ?check=<email>  -> prüft, ob die E-Mail schon in der Liste steht ({exists: true|false})
+ *  sonst           -> nur "aufwecken" beim Öffnen des Formulars
+ */
+function doGet(e) {
+  const check = String((e && e.parameter && e.parameter.check) || '').trim();
+  if (!check) return json_({ ok: true });
+  return json_({ ok: true, exists: emailExists_(check) });
+}
+
+function emailExists_(email) {
+  const sheet = getSheet_();
+  const lastCol = Math.max(sheet.getLastColumn(), 1);
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
+  const col = headers.indexOf('E-Mail') + 1;
+  if (!col || sheet.getLastRow() < 2) return false;
+  return !!sheet.getRange(2, col, sheet.getLastRow() - 1, 1)
+    .createTextFinder(email).matchCase(false).matchEntireCell(true).findNext();
 }
 
 /** Einmal manuell ausführen: legt fehlende Spalten an und fragt die Mail-Berechtigung ab. */
