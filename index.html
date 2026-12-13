@@ -478,6 +478,18 @@
     display: none;
   }
   .hint { color: var(--muted); font-size: 13px; margin: 12px 0 0; text-align: center; }
+  .ok-text {
+    color: #0b0715;
+    background: var(--lime);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.45;
+    margin: 14px 0 0;
+    padding: 12px 16px;
+    border-radius: 14px;
+    text-align: center;
+    box-shadow: 0 0 24px rgba(182, 255, 59, 0.35);
+  }
 
   /* ---------- Passwort ---------- */
   .gate { text-align: center; padding: 40px 24px 36px; }
@@ -817,6 +829,11 @@
     const form = $('rsvpForm');
     const submitBtn = $('submitBtn');
     const errorText = $('errorText');
+    const okText = document.createElement('p');
+    okText.className = 'ok-text';
+    okText.setAttribute('role', 'status');
+    okText.hidden = true;
+    errorText.after(okText);
 
     let warmedUp = false;
     function warmUp() {
@@ -920,6 +937,7 @@
       e.preventDefault();
       if (sending) return;
       errorText.style.display = 'none';
+      okText.hidden = true;
       const emailEl = $('email');
       emailEl.classList.remove('invalid');
 
@@ -993,6 +1011,13 @@
         const res = await fetch(SCRIPT_URL, { method: 'POST', body: data, signal: ctrl.signal });
         const json = await res.json();
         if (!json.ok) throw new Error(json.error || 'Fehler');
+        if (json.already) {
+          submissionId = null;
+          okText.textContent = '✓ Du bist bereits angemeldet – mit ' + email + ' gibt es schon eine Anmeldung. Wenn du etwas ändern möchtest, antworte einfach auf deine Bestätigungsmail.';
+          okText.hidden = false;
+          okText.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
         done(json.mail);
       } catch (err) {
         fail(err && err.name === 'AbortError'
