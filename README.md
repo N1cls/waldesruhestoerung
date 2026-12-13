@@ -30,6 +30,12 @@ WRS_PASSWORD='<passwort>' node tools/protect.mjs encrypt   # -> schreibt den neu
 ```
 
 `private/` steht in `.gitignore` und darf nicht committet werden.
+
+**Musik:** Liegt beim `encrypt` eine Datei `private/music.mp3` vor, wird sie mit demselben Passwort nach
+`assets/music.enc` verschlüsselt und auf der Seite abgespielt (startet beim Tippen auf „Let's Go“ bzw. beim
+ersten Tippen, Button unten rechts zum Stummschalten). `decrypt` stellt `private/music.mp3` wieder her.
+Track tauschen: neue MP3 als `private/music.mp3` ablegen, `encrypt`. Musik entfernen: `assets/music.enc`
+und `private/music.mp3` löschen, `encrypt`.
 Passwort ändern: mit dem alten Passwort `decrypt`, dann mit dem neuen `encrypt`.
 
 ## Anmeldung ändern
