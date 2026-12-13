@@ -29,12 +29,12 @@ const MAIL_SUBJECT = 'Du bist dabei: Haus Waldesruhestörung 🚀';
 const COLUMNS = [
   ['timestamp',     'Zeitstempel'],
   ['name',          'Name'],
-  ['ticket',        'Ticket'],
   ['food',          'Essen'],
   ['food_comment',  'Essen – Details'],
   ['arrival',       'Anreise'],
   ['ride_from',     'Mitfahrt von'],
   ['ride_day',      'Mitfahrt Tag'],
+  ['arrival_day',   'Anreisetag'],
   ['accommodation', 'Übernachtung'],
   ['comments',      'Anmerkungen'],
   ['support',       'Unterstützung'],
@@ -144,9 +144,9 @@ function esc_(s) {
 
 function sendConfirmation_(p) {
   const rows = [
-    ['Ticket', p.ticket],
+    ['Anreise am', p.arrival_day],
     ['Essen', p.food + (p.food_comment ? ' (' + p.food_comment + ')' : '')],
-    ['Anreise', p.arrival + (p.ride_from ? ' – ab ' + p.ride_from + (p.ride_day ? ', ' + p.ride_day : '') : '')],
+    ['Anreise', p.arrival + (p.ride_from ? ' – ab ' + p.ride_from : '')],
     ['Übernachtung', p.accommodation],
     ['Unterstützung', [p.support, p.support_other].filter(String).join(' – ')],
     ['Anmerkungen', p.comments],
