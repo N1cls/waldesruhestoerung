@@ -32,6 +32,13 @@ WRS_PASSWORD='<passwort>' node tools/protect.mjs encrypt   # -> schreibt den neu
 `private/` steht in `.gitignore` und darf nicht committet werden.
 Passwort ändern: mit dem alten Passwort `decrypt`, dann mit dem neuen `encrypt`.
 
+## Anmeldung ändern
+
+Jede Bestätigungsmail enthält einen persönlichen Link (`…/?edit=<token>`). Er öffnet das Formular mit den
+bisherigen Angaben; beim Speichern wird die bestehende Zeile im Sheet überschrieben (Spalte „Geändert“).
+Das Token steht in der ausgeblendeten Spalte „Token“. Wer schon angemeldet ist, kann sich den Link auf der
+Website nochmal schicken lassen. Die Adresse der Website steht in `SITE_URL` oben in `apps-script/Code.gs`.
+
 ## Apps Script aktualisieren
 
 Siehe Kommentar oben in `apps-script/Code.gs`. Wichtig: beim Bereitstellen die bestehende Bereitstellung
