@@ -45,6 +45,14 @@ bisherigen Angaben; beim Speichern wird die bestehende Zeile im Sheet überschri
 Das Token steht in der ausgeblendeten Spalte „Token“. Wer schon angemeldet ist, kann sich den Link auf der
 Website nochmal schicken lassen. Die Adresse der Website steht in `SITE_URL` oben in `apps-script/Code.gs`.
 
+## Hotelzimmer-Zähler
+
+Das Formular zeigt, wie viele Hotelzimmer noch frei sind. Gezählt werden die Einträge in der Spalte
+„Übernachtung“, die mit „Hotel“ beginnen, außer Mitschläfern („Hotel · schläft mit bei: …“).
+Wie viele Zimmer und Gruppenzimmer es gibt, steht in `HOTEL_ROOMS` und `GROUP_ROOMS` oben in
+`apps-script/Code.gs`. Sind alle vergeben, lehnt das Script weitere Buchungen ab; mitschlafen geht weiter.
+Wer im Sheet eine Buchung von Hand löscht oder auf „Zelt“ ändert, gibt das Zimmer wieder frei.
+
 ## Apps Script aktualisieren
 
 Siehe Kommentar oben in `apps-script/Code.gs`. Wichtig: beim Bereitstellen die bestehende Bereitstellung

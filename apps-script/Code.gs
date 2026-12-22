@@ -11,6 +11,8 @@
  * - schickt eine Bestätigungsmail mit einem persönlichen Link, über den man die
  *   eigene Anmeldung später ändern kann (der Link enthält das "Token" aus dem Sheet)
  * - aktualisiert bei einer Änderung die bestehende Zeile (Spalte "Geändert")
+ * - zählt die gebuchten Hotelzimmer: die Website zeigt, wie viele noch frei sind, und
+ *   eine Buchung wird abgelehnt, wenn alle weg sind (Mitschläfer zählen nicht)
  * - antwortet der Website mit {ok:true}, damit sie sicher "angemeldet" anzeigen kann
  *
  * Aktualisieren (die URL der Web-App bleibt dabei gleich):
@@ -32,6 +34,11 @@ const MAIL_SENDER_NAME = 'Isi & Niclas';
 const MAIL_SUBJECT = 'Du bist dabei: Haus Waldesruhestörung 🚀';
 const MAIL_SUBJECT_UPDATE = 'Anmeldung geändert: Haus Waldesruhestörung ✏️';
 const MAIL_SUBJECT_LINK = 'Dein Link zum Ändern: Haus Waldesruhestörung';
+
+// Hotelzimmer: so viele gibt es insgesamt, und so viele davon können als
+// Gruppenzimmer (bis 4 Personen) aufgebettet werden. Bei Bedarf hier ändern.
+const HOTEL_ROOMS = 12;
+const GROUP_ROOMS = 2;
 
 // Formularfeld -> Spaltenüberschrift im Sheet
 const COLUMNS = [
@@ -167,6 +174,10 @@ function doPost(e) {
     // Ist diese E-Mail schon angemeldet? Dann keinen neuen Eintrag anlegen.
     if (findRow_(sheet, cols, 'E-Mail', email, true)) return json_({ ok: true, already: true });
 
+    // Hotelzimmer noch frei?
+    const full = roomCheck_(sheet, cols, p.accommodation, 0);
+    if (full) return json_({ ok: false, full: full, rooms: roomStats_(sheet, cols, 0) });
+
     const values = new Array(cols.width).fill('');
     COLUMNS.forEach(([key, title]) => {
       const c = cols.map[title];
@@ -208,6 +219,10 @@ function updateEntry_(p) {
     // Neue E-Mail gehört schon zu einer anderen Anmeldung?
     const other = findRow_(sheet, cols, 'E-Mail', email, true);
     if (other && other !== row) return json_({ ok: true, already: true });
+
+    // Hotelzimmer noch frei? (die eigene bisherige Buchung zählt dabei nicht mit)
+    const full = roomCheck_(sheet, cols, p.accommodation, row);
+    if (full) return json_({ ok: false, full: full, rooms: roomStats_(sheet, cols, row) });
 
     const range = sheet.getRange(row, 1, 1, cols.width);
     const values = range.getValues()[0];
@@ -317,11 +332,14 @@ function sendConfirmation_(p, token, kind) {
  * GET-Aufrufe der Website:
  *  ?check=<email>  -> prüft, ob die E-Mail schon in der Liste steht ({exists: true|false})
  *  ?edit=<token>   -> liefert die Angaben zu einem Änderungslink ({found, data})
+ *  ?rooms=1        -> freie Hotelzimmer ({rooms: {left, total, groupLeft, groupTotal}});
+ *                     mit &token=<token> zählt die eigene Buchung nicht mit
  *  sonst           -> nur "aufwecken" beim Öffnen des Formulars
  */
 function doGet(e) {
   const q = (e && e.parameter) || {};
   if (q.edit) return getEntry_(q.edit);
+  if (q.rooms) return getRooms_(q.token);
   const check = String(q.check || '').trim();
   if (!check) return json_({ ok: true });
   return json_({ ok: true, exists: emailExists_(check) });
@@ -344,6 +362,55 @@ function emailExists_(email) {
   const sheet = getSheet_();
   const cols = ensureHeaders_(sheet);
   return !!findRow_(sheet, cols, 'E-Mail', String(email).trim(), true);
+}
+
+/* ---------- Hotelzimmer ----------
+ * Spalte "Übernachtung" enthält z. B.
+ *   "Hotel · 2 Nächte (120 €) · Doppelzimmer"   -> Buchung, zählt
+ *   "Hotel · schläft mit bei: Anna"             -> Mitschläfer, zählt nicht
+ *   "Hotelzimmer (120 €)"                       -> ältere Buchung, zählt
+ */
+function isRoomBooking_(acc) {
+  acc = String(acc || '');
+  return acc.indexOf('Hotel') === 0 && acc.indexOf('schläft mit bei') === -1;
+}
+
+function isGroupBooking_(acc) {
+  return isRoomBooking_(acc) && String(acc).indexOf('Gruppenzimmer') !== -1;
+}
+
+/** Freie Zimmer; exceptRow (Zeilennummer) wird nicht mitgezählt. */
+function roomStats_(sheet, cols, exceptRow) {
+  let booked = 0, group = 0;
+  const c = cols.map['Übernachtung'];
+  if (c && sheet.getLastRow() >= 2) {
+    sheet.getRange(2, c, sheet.getLastRow() - 1, 1).getValues().forEach((r, i) => {
+      if (i + 2 === exceptRow) return;
+      if (isRoomBooking_(r[0])) booked++;
+      if (isGroupBooking_(r[0])) group++;
+    });
+  }
+  const left = Math.max(0, HOTEL_ROOMS - booked);
+  // Gruppenzimmer gehören zu den Zimmern insgesamt: sind alle weg, gibt es auch keins mehr
+  const groupLeft = Math.min(left, Math.max(0, GROUP_ROOMS - group));
+  return { left: left, total: HOTEL_ROOMS, groupLeft: groupLeft, groupTotal: GROUP_ROOMS };
+}
+
+/** '' wenn die Übernachtung so geht, sonst 'hotel' (alle Zimmer weg) oder 'group'. */
+function roomCheck_(sheet, cols, accommodation, exceptRow) {
+  if (!isRoomBooking_(accommodation)) return '';
+  const stats = roomStats_(sheet, cols, exceptRow);
+  if (stats.left <= 0) return 'hotel';
+  if (isGroupBooking_(accommodation) && stats.groupLeft <= 0) return 'group';
+  return '';
+}
+
+function getRooms_(rawToken) {
+  const sheet = getSheet_();
+  const cols = ensureHeaders_(sheet);
+  const token = String(rawToken || '').trim().toLowerCase();
+  const own = TOKEN_RE.test(token) ? findRow_(sheet, cols, 'Token', token, false) : 0;
+  return json_({ ok: true, rooms: roomStats_(sheet, cols, own) });
 }
 
 /** Einmal manuell ausführen: legt fehlende Spalten an und fragt die Mail-Berechtigung ab. */
