@@ -48,7 +48,7 @@ Website nochmal schicken lassen. Die Adresse der Website steht in `SITE_URL` obe
 ## Hotelzimmer
 
 Im Formular legt die erste Person ein Zimmer an (Doppel-, Familien- oder Gruppenzimmer, 1 oder 2 Nächte).
-Alle anderen sehen dieses Zimmer unter „Oder zu jemandem ins Zimmer“ mit den Vornamen und freien Plätzen
+Alle anderen sehen dieses Zimmer unter „Oder zu jemandem ins Zimmer“ mit Vorname und erstem Buchstaben des Nachnamens („Jan L.“) und freien Plätzen
 und tippen es an. Doppel- und Familienzimmer haben 2 Plätze (das Beistellbett ist fürs Kind, Kinder melden
 sich nicht extra an), Gruppenzimmer 4. Volle Zimmer verschwinden aus der Liste.
 

@@ -398,7 +398,13 @@ function roomNights_(acc) {
 function roomText_(no, type, nights) {
   return ['Hotel', 'Zimmer ' + no, ROOM_TYPES[type].label, nights].filter(String).join(' · ');
 }
-function firstName_(name) { return String(name || '').trim().split(/\s+/)[0].slice(0, 20); }
+/** "Jan Lehmann" -> "Jan L." (für die Zimmerliste auf der Website) */
+function shortName_(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(String);
+  if (!parts.length) return '';
+  const first = parts[0].slice(0, 20);
+  return parts.length > 1 ? first + ' ' + parts[parts.length - 1].charAt(0).toUpperCase() + '.' : first;
+}
 
 /** Belegte Zimmer laut Sheet; exceptRow (Zeilennummer) wird nicht mitgezählt. */
 function readRooms_(sheet, cols, exceptRow) {
@@ -416,7 +422,7 @@ function readRooms_(sheet, cols, exceptRow) {
       return;
     }
     const room = out.rooms[no] || (out.rooms[no] = { no: no, type: roomType_(acc), nights: roomNights_(acc), people: [] });
-    room.people.push(cN ? firstName_(r[cN - 1]) : '');
+    room.people.push(cN ? shortName_(r[cN - 1]) : '');
   });
   return out;
 }
@@ -428,7 +434,7 @@ function statsFrom_(d) {
   const left = Math.max(0, HOTEL_ROOMS - booked);
   // Gruppenzimmer gehören zu den Zimmern insgesamt: sind alle weg, gibt es auch keins mehr
   const groupLeft = Math.min(left, Math.max(0, GROUP_ROOMS - group));
-  // Zimmer mit freien Plätzen zum Dazukommen (nur Vornamen)
+  // Zimmer mit freien Plätzen zum Dazukommen (Vorname + erster Buchstabe vom Nachnamen)
   const list = rooms
     .map(r => ({ no: r.no, type: r.type, nights: r.nights, people: r.people, free: ROOM_TYPES[r.type].cap - r.people.length }))
     .filter(r => r.free > 0)
