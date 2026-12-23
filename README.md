@@ -59,7 +59,7 @@ in `HOTEL_ROOMS` und `GROUP_ROOMS` oben in `apps-script/Code.gs`. Wer im Sheet e
 
 ## Fahrplan
 
-Der Partybus unten links öffnet den Fahrplan. Pflege in `private/protected.html` unter „FAHRPLAN“
+Der Button „Fahrplan“ unten links öffnet den Fahrplan. Pflege in `private/protected.html` unter „FAHRPLAN“
 (Erklärung steht dort im Kommentar). Zum Ausprobieren einer Uhrzeit: `?jetzt=2027-06-25T21:30` an die Adresse hängen.
 
 ## Apps Script aktualisieren
