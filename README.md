@@ -45,13 +45,22 @@ bisherigen Angaben; beim Speichern wird die bestehende Zeile im Sheet überschri
 Das Token steht in der ausgeblendeten Spalte „Token“. Wer schon angemeldet ist, kann sich den Link auf der
 Website nochmal schicken lassen. Die Adresse der Website steht in `SITE_URL` oben in `apps-script/Code.gs`.
 
-## Hotelzimmer-Zähler
+## Hotelzimmer
 
-Das Formular zeigt, wie viele Hotelzimmer noch frei sind. Gezählt werden die Einträge in der Spalte
-„Übernachtung“, die mit „Hotel“ beginnen, außer Mitschläfern („Hotel · schläft mit bei: …“).
-Wie viele Zimmer und Gruppenzimmer es gibt, steht in `HOTEL_ROOMS` und `GROUP_ROOMS` oben in
-`apps-script/Code.gs`. Sind alle vergeben, lehnt das Script weitere Buchungen ab; mitschlafen geht weiter.
-Wer im Sheet eine Buchung von Hand löscht oder auf „Zelt“ ändert, gibt das Zimmer wieder frei.
+Im Formular legt die erste Person ein Zimmer an (Doppel-, Familien- oder Gruppenzimmer, 1 oder 2 Nächte).
+Alle anderen sehen dieses Zimmer unter „Oder zu jemandem ins Zimmer“ mit den Vornamen und freien Plätzen
+und tippen es an. Doppel- und Familienzimmer haben 2 Plätze (das Beistellbett ist fürs Kind, Kinder melden
+sich nicht extra an), Gruppenzimmer 4. Volle Zimmer verschwinden aus der Liste.
+
+Das Script vergibt die Zimmernummer. Alle im selben Zimmer haben in der Spalte „Übernachtung“ denselben
+Text, z. B. `Hotel · Zimmer 3 · Gruppenzimmer · 2 Nächte`. Wie viele Zimmer und Gruppenzimmer es gibt, steht
+in `HOTEL_ROOMS` und `GROUP_ROOMS` oben in `apps-script/Code.gs`. Wer im Sheet einen Eintrag löscht oder auf
+„Zelt“ ändert, gibt den Platz wieder frei; ein Zimmer ist frei, sobald niemand mehr drin steht.
+
+## Fahrplan
+
+Der Partybus unten links öffnet den Fahrplan. Pflege in `private/protected.html` unter „FAHRPLAN“
+(Erklärung steht dort im Kommentar). Zum Ausprobieren einer Uhrzeit: `?jetzt=2027-06-25T21:30` an die Adresse hängen.
 
 ## Apps Script aktualisieren
 

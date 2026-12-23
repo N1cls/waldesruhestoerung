@@ -174,9 +174,10 @@ function doPost(e) {
     // Ist diese E-Mail schon angemeldet? Dann keinen neuen Eintrag anlegen.
     if (findRow_(sheet, cols, 'E-Mail', email, true)) return json_({ ok: true, already: true });
 
-    // Hotelzimmer noch frei?
-    const full = roomCheck_(sheet, cols, p.accommodation, 0);
-    if (full) return json_({ ok: false, full: full, rooms: roomStats_(sheet, cols, 0) });
+    // Hotelzimmer noch frei? Vergibt bei Bedarf die Zimmernummer.
+    const room = roomCheck_(sheet, cols, p.accommodation, 0);
+    if (room.full) return json_({ ok: false, full: room.full, rooms: roomStats_(sheet, cols, 0) });
+    p.accommodation = room.acc;
 
     const values = new Array(cols.width).fill('');
     COLUMNS.forEach(([key, title]) => {
@@ -220,9 +221,10 @@ function updateEntry_(p) {
     const other = findRow_(sheet, cols, 'E-Mail', email, true);
     if (other && other !== row) return json_({ ok: true, already: true });
 
-    // Hotelzimmer noch frei? (die eigene bisherige Buchung zählt dabei nicht mit)
-    const full = roomCheck_(sheet, cols, p.accommodation, row);
-    if (full) return json_({ ok: false, full: full, rooms: roomStats_(sheet, cols, row) });
+    // Hotelzimmer noch frei? (der eigene bisherige Platz zählt dabei nicht mit)
+    const room = roomCheck_(sheet, cols, p.accommodation, row);
+    if (room.full) return json_({ ok: false, full: room.full, rooms: roomStats_(sheet, cols, row) });
+    p.accommodation = room.acc;
 
     const range = sheet.getRange(row, 1, 1, cols.width);
     const values = range.getValues()[0];
@@ -332,8 +334,8 @@ function sendConfirmation_(p, token, kind) {
  * GET-Aufrufe der Website:
  *  ?check=<email>  -> prüft, ob die E-Mail schon in der Liste steht ({exists: true|false})
  *  ?edit=<token>   -> liefert die Angaben zu einem Änderungslink ({found, data})
- *  ?rooms=1        -> freie Hotelzimmer ({rooms: {left, total, groupLeft, groupTotal}});
- *                     mit &token=<token> zählt die eigene Buchung nicht mit
+ *  ?rooms=1        -> freie Hotelzimmer ({rooms: {left, total, groupLeft, groupTotal, list}}),
+ *                     list = Zimmer mit freien Plätzen; mit &token=<token> zählt der eigene Platz nicht mit
  *  sonst           -> nur "aufwecken" beim Öffnen des Formulars
  */
 function doGet(e) {
@@ -365,44 +367,102 @@ function emailExists_(email) {
 }
 
 /* ---------- Hotelzimmer ----------
- * Spalte "Übernachtung" enthält z. B.
- *   "Hotel · 2 Nächte (120 €) · Doppelzimmer"   -> Buchung, zählt
- *   "Hotel · schläft mit bei: Anna"             -> Mitschläfer, zählt nicht
- *   "Hotelzimmer (120 €)"                       -> ältere Buchung, zählt
+ * Jedes Zimmer hat eine Nummer. Alle, die im selben Zimmer schlafen, haben in der Spalte
+ * "Übernachtung" denselben Text, z. B. "Hotel · Zimmer 3 · Gruppenzimmer · 2 Nächte".
+ * Die Website schickt für ein neues Zimmer "Hotel · Gruppenzimmer · 2 Nächte" und zum
+ * Dazukommen "Hotel · Zimmer 3"; die Nummer und den vollständigen Text setzt dieses Script.
+ * Ältere Einträge ohne Nummer ("Hotelzimmer (120 €)", "Hotel · 2 Nächte (120 €) · Doppelzimmer")
+ * zählen als eigenes Zimmer, "Hotel · schläft mit bei: Anna" zählt nicht.
  */
-function isRoomBooking_(acc) {
+const ROOM_TYPES = {
+  Doppelzimmer:   { label: 'Doppelzimmer', cap: 2 },
+  Familienzimmer: { label: 'Familienzimmer (Beistellbett)', cap: 2 }, // Beistellbett fürs Kind, Kinder melden sich nicht extra an
+  Gruppenzimmer:  { label: 'Gruppenzimmer', cap: 4 },
+};
+
+function isHotel_(acc) { return String(acc || '').indexOf('Hotel') === 0; }
+function isSharer_(acc) { return String(acc || '').indexOf('schläft mit bei') !== -1; }
+function roomNo_(acc) { const m = /Zimmer (\d+)/.exec(String(acc || '')); return m ? Number(m[1]) : 0; }
+function roomType_(acc) {
   acc = String(acc || '');
-  return acc.indexOf('Hotel') === 0 && acc.indexOf('schläft mit bei') === -1;
+  if (acc.indexOf('Gruppenzimmer') !== -1) return 'Gruppenzimmer';
+  if (acc.indexOf('Familienzimmer') !== -1 || acc.indexOf('Beistellbett') !== -1) return 'Familienzimmer';
+  return 'Doppelzimmer';
+}
+function roomNights_(acc) {
+  acc = String(acc || '');
+  if (acc.indexOf('1 Nacht') !== -1) return '1 Nacht';
+  if (acc.indexOf('2 Nächte') !== -1 || acc.indexOf('120') !== -1) return '2 Nächte';
+  return '';
+}
+function roomText_(no, type, nights) {
+  return ['Hotel', 'Zimmer ' + no, ROOM_TYPES[type].label, nights].filter(String).join(' · ');
+}
+function firstName_(name) { return String(name || '').trim().split(/\s+/)[0].slice(0, 20); }
+
+/** Belegte Zimmer laut Sheet; exceptRow (Zeilennummer) wird nicht mitgezählt. */
+function readRooms_(sheet, cols, exceptRow) {
+  const out = { rooms: {}, legacy: 0, legacyGroup: 0 };
+  const cA = cols.map['Übernachtung'], cN = cols.map['Name'];
+  if (!cA || sheet.getLastRow() < 2) return out;
+  sheet.getRange(2, 1, sheet.getLastRow() - 1, cols.width).getValues().forEach((r, i) => {
+    if (i + 2 === exceptRow) return;
+    const acc = String(r[cA - 1] || '');
+    if (!isHotel_(acc) || isSharer_(acc)) return;
+    const no = roomNo_(acc);
+    if (!no) {
+      out.legacy++;
+      if (roomType_(acc) === 'Gruppenzimmer') out.legacyGroup++;
+      return;
+    }
+    const room = out.rooms[no] || (out.rooms[no] = { no: no, type: roomType_(acc), nights: roomNights_(acc), people: [] });
+    room.people.push(cN ? firstName_(r[cN - 1]) : '');
+  });
+  return out;
 }
 
-function isGroupBooking_(acc) {
-  return isRoomBooking_(acc) && String(acc).indexOf('Gruppenzimmer') !== -1;
-}
-
-/** Freie Zimmer; exceptRow (Zeilennummer) wird nicht mitgezählt. */
-function roomStats_(sheet, cols, exceptRow) {
-  let booked = 0, group = 0;
-  const c = cols.map['Übernachtung'];
-  if (c && sheet.getLastRow() >= 2) {
-    sheet.getRange(2, c, sheet.getLastRow() - 1, 1).getValues().forEach((r, i) => {
-      if (i + 2 === exceptRow) return;
-      if (isRoomBooking_(r[0])) booked++;
-      if (isGroupBooking_(r[0])) group++;
-    });
-  }
+function statsFrom_(d) {
+  const rooms = Object.keys(d.rooms).map(k => d.rooms[k]);
+  const booked = rooms.length + d.legacy;
+  const group = rooms.filter(r => r.type === 'Gruppenzimmer').length + d.legacyGroup;
   const left = Math.max(0, HOTEL_ROOMS - booked);
   // Gruppenzimmer gehören zu den Zimmern insgesamt: sind alle weg, gibt es auch keins mehr
   const groupLeft = Math.min(left, Math.max(0, GROUP_ROOMS - group));
-  return { left: left, total: HOTEL_ROOMS, groupLeft: groupLeft, groupTotal: GROUP_ROOMS };
+  // Zimmer mit freien Plätzen zum Dazukommen (nur Vornamen)
+  const list = rooms
+    .map(r => ({ no: r.no, type: r.type, nights: r.nights, people: r.people, free: ROOM_TYPES[r.type].cap - r.people.length }))
+    .filter(r => r.free > 0)
+    .sort((a, b) => a.no - b.no);
+  return { left: left, total: HOTEL_ROOMS, groupLeft: groupLeft, groupTotal: GROUP_ROOMS, list: list };
 }
 
-/** '' wenn die Übernachtung so geht, sonst 'hotel' (alle Zimmer weg) oder 'group'. */
+/** Freie Zimmer und Zimmer zum Dazukommen; exceptRow wird nicht mitgezählt. */
+function roomStats_(sheet, cols, exceptRow) {
+  return statsFrom_(readRooms_(sheet, cols, exceptRow));
+}
+
+/**
+ * Prüft die gewünschte Übernachtung und vergibt die Zimmernummer.
+ * Gibt { full: '', acc: Text fürs Sheet } zurück, oder { full: 'hotel' | 'group' | 'room' },
+ * wenn alle Zimmer, alle Gruppenzimmer oder das gewählte Zimmer schon voll sind.
+ */
 function roomCheck_(sheet, cols, accommodation, exceptRow) {
-  if (!isRoomBooking_(accommodation)) return '';
-  const stats = roomStats_(sheet, cols, exceptRow);
-  if (stats.left <= 0) return 'hotel';
-  if (isGroupBooking_(accommodation) && stats.groupLeft <= 0) return 'group';
-  return '';
+  const acc = String(accommodation || '');
+  if (!isHotel_(acc) || isSharer_(acc)) return { full: '', acc: acc };
+  const d = readRooms_(sheet, cols, exceptRow);
+  const no = roomNo_(acc);
+  if (no) {
+    const room = d.rooms[no];
+    if (!room || room.people.length >= ROOM_TYPES[room.type].cap) return { full: 'room' };
+    return { full: '', acc: roomText_(no, room.type, room.nights) };
+  }
+  const stats = statsFrom_(d);
+  if (stats.left <= 0) return { full: 'hotel' };
+  const type = roomType_(acc);
+  if (type === 'Gruppenzimmer' && stats.groupLeft <= 0) return { full: 'group' };
+  let n = 1;
+  while (d.rooms[n]) n++;
+  return { full: '', acc: roomText_(n, type, roomNights_(acc)) };
 }
 
 function getRooms_(rawToken) {
